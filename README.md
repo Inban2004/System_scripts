@@ -15,6 +15,7 @@ Small, fun and useful command-line tools for my Fedora laptop, built together wi
 | `sys` | [`sys/`](sys/README.md) | System health, RAM hogs, network, boot, updates, cleanup | `sys` |
 | `typer` | [`typer/`](typer/README.md) | Typing-speed game: live green/red, WPM + accuracy, best scores, sparkline | `typer 5` |
 | `tidy` | [`tidy/`](tidy/README.md) | Sort ~/Downloads into type folders: dry run first, logged, undoable | `tidy` |
+| `touchpad` | [`touchpad/`](touchpad/README.md) | Touchpad on/off/toggle, and keep it on after sleep/boot | `touchpad` |
 | `motd` | [`motd/`](motd/README.md) | Greeting: picture │ info box (weather, system, focus) │ cowsay animal with a fortune | `motd` |
 
 Each folder's README covers that tool's commands, examples and gotchas.
@@ -41,6 +42,9 @@ System_scripts/
 │   └── README.md
 ├── tidy/
 │   ├── tidy
+│   └── README.md
+├── touchpad/
+│   ├── touchpad
 │   └── README.md
 └── cmds/
     ├── cmds
@@ -80,6 +84,8 @@ The links point back into this repo, so editing a script here takes effect right
 
 ## Changelog
 
+- **2026-12-03** — Added `touchpad`: on/off/toggle through KWin's D-Bus API (no sudo), finds the
+  device each run, and an optional `auto on` user service that switches it back on after login and wake.
 - **2026-11-04** — `cmds` now finds tools through the `~/bin` symlinks, so it lists tools from every
   installed repo (including private ones) without naming them.
 - **2026-11-03** — Added `cmds`: live cheat sheet (list, per-tool usage, find, tip) read from the scripts.

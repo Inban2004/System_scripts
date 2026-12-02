@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# touchpad — turn the touchpad on/off/toggle (KDE Wayland), and keep it on after sleep/boot
+set -euo pipefail
+
+SVC="touchpad-keepon.service"
+UNIT="$HOME/.config/systemd/user/$SVC"
+IFACE="org.kde.KWin.InputDevice"
+
+usage() { cat <<'EOF'
+Usage:
+  touchpad               toggle on <-> off
+  touchpad on            turn the touchpad on
+  touchpad off           turn the touchpad off
+  touchpad status        show the touchpad name and whether it's on
+  touchpad auto on       turn it back on at every login and after every wake from sleep
+  touchpad auto off      stop doing that (removes the user service)
+  touchpad auto          show whether auto mode is set up
+EOF
+}
+
+banner() { printf '\033[1;%sm%s\033[0m\n' "$2" "$1"; }
+die() { printf '\033[1;31m%s\033[0m\n' "$1" >&2; exit 1; }
+
+prop() {   # $1 device path, $2 property -> prints the value only ("true", "ELAN...")
+    busctl --user get-property org.kde.KWin "$1" "$IFACE" "$2" 2>/dev/null \
+        | sed -E 's/^[a-z] //; s/^"(.*)"$/\1/'
+}
+
+# The eventN number changes between boots, so find the touchpad each time.
+find_tp() {
+    local p
+    for p in $(busctl --user tree --list org.kde.KWin 2>/dev/null | grep '^/org/kde/KWin/InputDevice/event'); do
+        if [ "$(prop "$p" touchpad)" = "true" ]; then echo "$p"; return 0; fi
+    done
+    return 1
+}
+
+TP=""
+need_tp() {
+    [ -n "$TP" ] && return 0
+    TP="$(find_tp)" || die "No touchpad found through KWin (is this a KDE Wayland session?)"
+}
+
+set_enabled() {   # $1 true|false
+    need_tp
+    busctl --user set-property org.kde.KWin "$TP" "$IFACE" enabled b "$1"
+}
+
+notify() { command -v notify-send >/dev/null && notify-send -a touchpad -i input-touchpad "$1" 2>/dev/null || true; }
+
+turn_on()  { set_enabled true;  banner "● touchpad on"  32; notify "Touchpad on"; }
+turn_off() { set_enabled false; banner "○ touchpad off" 33; notify "Touchpad off"; }
+
+toggle() {
+    need_tp
+    if [ "$(prop "$TP" enabled)" = "true" ]; then turn_off; else turn_on; fi
+}
+
+status() {
+    need_tp
+    local name state
+    name="$(prop "$TP" name)"
+    state="$(prop "$TP" enabled)"
+    if [ "$state" = "true" ]; then banner "● on" 32; else banner "○ off" 33; fi
+    echo "  $name  ($(basename "$TP"))"
+    if systemctl --user is-active --quiet "$SVC" 2>/dev/null; then
+        echo "  auto: on (turns back on after login / wake)"
+    else
+        echo "  auto: off   (try: touchpad auto on)"
+    fi
+}
+
+# Runs inside the user service: switch on now (login), then again on every resume.
+# logind sends PrepareForSleep(false) when the machine wakes up.
+watch() {
+    sleep 2; set_enabled true || true
+    gdbus monitor --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 \
+    | while read -r line; do
+        case "$line" in
+            *PrepareForSleep*false*)
+                sleep 2; TP=""; set_enabled true || true
+                echo "resumed: touchpad on" ;;
+        esac
+    done
+}
+
+auto() {
+    case "${1:-}" in
+        on)
+            mkdir -p "$(dirname "$UNIT")"
+            cat > "$UNIT" <<EOF
+[Unit]
+Description=Keep the touchpad on after login and wake from sleep
+After=plasma-workspace.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=$(readlink -f "$0") watch
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target
+EOF
+            systemctl --user daemon-reload
+            systemctl --user enable --now "$SVC"
+            banner "✔ auto on: touchpad comes back on after login and wake" 32 ;;
+        off)
+            systemctl --user disable --now "$SVC" 2>/dev/null || true
+            rm -f "$UNIT"
+            systemctl --user daemon-reload
+            banner "✔ auto off: service removed" 33 ;;
+        "")
+            if systemctl --user is-active --quiet "$SVC" 2>/dev/null; then
+                banner "auto: on" 32; echo "  logs: journalctl --user -u $SVC"
+            else
+                banner "auto: off" 33; echo "  turn on with: touchpad auto on"
+            fi ;;
+        *) die "auto takes: on | off" ;;
+    esac
+}
+
+case "${1:-}" in
+    "")             toggle ;;
+    on)             turn_on ;;
+    off)            turn_off ;;
+    status|s)       status ;;
+    auto)           auto "${2:-}" ;;
+    watch)          watch ;;
+    -h|--help|help) usage ;;
+    *)              usage >&2; exit 1 ;;
+esac

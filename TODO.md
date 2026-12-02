@@ -71,6 +71,9 @@ Target look:
 - [x] `tidy` — sort `~/Downloads` into folders by file type, with a dry run (built 2026-11-03; dry run is the default)
   - [ ] actually run `tidy go` on ~/Downloads when ready
 
+- [x] `touchpad` — touchpad on/off/toggle, since it keeps coming back off after sleep/shutdown (built 2026-12-03)
+  - [ ] decide whether to turn on `touchpad auto on`
+
 ## More tool ideas (from 2026-11-04)
 - [ ] `decode` — CTF toolbox: try base64/hex/rot13/url/binary on a string, hash + identify hashes
 - [ ] `ramwatch` — background notify when RAM is low, naming the top hog
